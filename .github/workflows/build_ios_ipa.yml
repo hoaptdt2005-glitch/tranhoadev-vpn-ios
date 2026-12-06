@@ -19,17 +19,38 @@ jobs:
         run: |
           xcode-select -p
           xcodebuild -version
-          xcrun simctl list runtimes || true
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen & ldid
+        run: |
+          brew install xcodegen
+          brew install ldid || true
+
+      - name: Fetch Official XTLS/libXray Apple CGO XCFramework
+        run: |
+          set -euo pipefail
+          mkdir -p Frameworks
+          LATEST_URL=$(curl -fsSL https://api.github.com/repos/XTLS/libXray/releases/latest \
+            | python3 -c "import sys,json; assets=json.load(sys.stdin).get('assets',[]); print(next((a['browser_download_url'] for a in assets if 'apple-cgo' in a['name'].lower() or 'apple' in a['name'].lower()), ''))")
+          test -n "$LATEST_URL"
+          echo "Downloading XTLS/libXray: $LATEST_URL"
+          curl -fL "$LATEST_URL" -o libxray-apple-cgo.zip
+          unzip -q -o libxray-apple-cgo.zip -d Frameworks_tmp
+          FOUND=$(find Frameworks_tmp -maxdepth 3 -name "LibXray.xcframework" -type d | head -n 1)
+          test -d "$FOUND"
+          rm -rf Frameworks/LibXray.xcframework
+          mv "$FOUND" Frameworks/LibXray.xcframework
+          rm -rf libxray-apple-cgo.zip Frameworks_tmp
+          echo "=== Verified LibXray.xcframework ios-arm64 ==="
+          ls -lh Frameworks/LibXray.xcframework/ios-arm64/
+          cat Frameworks/LibXray.xcframework/ios-arm64/Headers/module.modulemap
+          grep -E "CGoInvoke|CGoFree" Frameworks/LibXray.xcframework/ios-arm64/Headers/libXray.h
 
       - name: Generate Xcode Project with XcodeGen
         run: xcodegen generate
 
-      - name: Build Unsigned Release .app & Package .ipa
+      - name: Build Release .app (with LibXray), Attach TrollStore Entitlements & Package .ipa
         run: |
-          set -o pipefail
+          set -euo pipefail
           xcodebuild \
             -project TranHoaDevVPN.xcodeproj \
             -scheme TranHoaDevVPN \
@@ -45,7 +66,29 @@ jobs:
             clean build
 
           APP_PATH="build/Build/Products/Release-iphoneos/TranHoaDevVPN.app"
-          test -d "$APP_PATH"
+          EXT_BIN="$APP_PATH/PlugIns/PacketTunnel.appex/PacketTunnel"
+          APP_BIN="$APP_PATH/TranHoaDevVPN"
+          test -f "$APP_BIN"
+          test -f "$EXT_BIN"
+
+          # Verify real XTLS/libXray CGoInvoke symbols are linked into PacketTunnel.appex!
+          echo "=== Verifying LibXray symbols in PacketTunnel ==="
+          nm "$EXT_BIN" | grep -E "CGoInvoke|CGoFree" | head -n 5
+          ls -lh "$APP_BIN" "$EXT_BIN"
+
+          # Fake-sign with embedded entitlements (TrollStore ready + cleanly re-signable by Sideloadly/AltStore/ESign)
+          if command -v ldid >/dev/null 2>&1; then
+            echo "Applying TrollStore entitlements via ldid..."
+            ldid -SConfig/PacketTunnel.entitlements "$EXT_BIN"
+            ldid -SConfig/TranHoaDevVPN.entitlements "$APP_BIN"
+          else
+            echo "Applying ad-hoc entitlements via codesign..."
+            codesign --force --sign - --entitlements Config/PacketTunnel.entitlements "$APP_PATH/PlugIns/PacketTunnel.appex"
+            codesign --force --sign - --entitlements Config/TranHoaDevVPN.entitlements "$APP_PATH"
+          fi
+          codesign -d --entitlements :- "$APP_PATH/PlugIns/PacketTunnel.appex" 2>&1 || true
+
+          rm -rf dist
           mkdir -p dist/Payload
           cp -R "$APP_PATH" dist/Payload/
           cd dist
@@ -64,9 +107,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.15.24-ios
-          name: TranHoaDev VPN iOS 1.15.24 (.ipa)
+          name: TranHoaDev VPN iOS 1.15.24 (.ipa · Full LibXray Core)
           body: |
-            Unsigned Release `.ipa` built cleanly on macOS-15 / Xcode 16.
-            - Cài trực tiếp qua **TrollStore** (chạy full VPN không giới hạn) hoặc **Sideloadly / AltStore / SideStore / ESign / Scarlet**.
+            Full iOS Release `.ipa` built on macOS-15 / Xcode 16 with:
+            - **Real XTLS/libXray Xray-core** statically linked into `PacketTunnel.appex` (`CGoInvoke` API v3, `GOMEMLIMIT=28MiB`).
+            - **TrollStore Entitlements embedded** (`ldid -S` fake-signed `packet-tunnel-provider` + `app-groups`, also cleanly re-signable by Sideloadly/AltStore/SideStore/ESign).
+            - **LSApplicationQueriesSchemes** enabled (`shadowrocket`, `streisand`, `v2raytun`, `karing`, `hiddify`).
+            - 49 Pure Original GitHub Themes (3D/4K/GIF/Video) + K-Means++ AI Palette + AdBlock Pro + Kalman Auto Best.
           files: dist/TranHoaDevVPN_iOS_1.15.24.ipa
           make_latest: true

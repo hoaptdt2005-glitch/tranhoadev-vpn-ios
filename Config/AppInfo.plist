@@ -43,5 +43,13 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>TranHoaDev VPN cần quyền mạng nội bộ để đo độ trễ máy chủ và chia sẻ Proxy LAN.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>shadowrocket</string>
+		<string>streisand</string>
+		<string>v2raytun</string>
+		<string>karing</string>
+		<string>hiddify</string>
+	</array>
 </dict>
 </plist>

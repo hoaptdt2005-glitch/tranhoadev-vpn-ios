@@ -5,19 +5,24 @@ import LibXray
 #endif
 
 /// TranHoaDev iOS NEPacketTunnelProvider Extension.
-/// Configures a lightweight low-memory TUN interface (<50 MB iOS budget) and runs Xray-core via LibXray.xcframework.
+/// Embeds official XTLS/libXray (API v3 CGoInvoke/CGoFree) inside iOS's 50 MB NetworkExtension jetsam budget.
 final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     private var xrayStarted = false
+    private var lastXrayError: String = ""
+    private var xrayVersionString: String = ""
 
     override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
+        // Enforce strict Go GC memory ceiling (<30 MB) well below iOS's 50 MB PacketTunnel jetsam limit
+        setenv("GOMEMLIMIT", "28MiB", 1)
+        setenv("GOGC", "20", 1)
+
         let proto = protocolConfiguration as? NETunnelProviderProtocol
         let conf = proto?.providerConfiguration ?? [:]
         let mtu = (conf["mtu"] as? Int) ?? SharedConstants.defaultMtu
+        let xrayJSON = resolveConfigJSON(inlineJSON: conf["configJSON"] as? String)
 
-        let configPath = resolveConfigFilePath(inlineJSON: conf["configJSON"] as? String)
-
-        // Configure TUN IPv4/DNS/MTU network settings safely within iOS NetworkExtension constraints
+        // Configure TUN IPv4/DNS/MTU + local HTTP proxy routed into Xray-core inbound (127.0.0.1:10809)
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "172.19.0.2")
         settings.mtu = NSNumber(value: max(1280, min(1500, mtu)))
 
@@ -34,7 +39,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         dns.matchDomains = [""]
         settings.dnsSettings = dns
 
-        // Optional local HTTP proxy mapping onto Xray inbound for clean Safari/app routing
         let proxy = NEProxySettings()
         proxy.httpEnabled = true
         proxy.httpServer = NEProxyServer(address: "127.0.0.1", port: SharedConstants.defaultHttpPort)
@@ -44,16 +48,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         proxy.matchDomains = [""]
         settings.proxySettings = proxy
 
+        // Start Xray-core BEFORE applying system tunnel routes so 127.0.0.1:10808/10809 are listening immediately
+        let startErr = startXrayCore(xrayJSON: xrayJSON)
+        if let startErr = startErr {
+            completionHandler(startErr)
+            return
+        }
+
         setTunnelNetworkSettings(settings) { [weak self] error in
             if let error = error {
+                self?.stopXrayCore()
                 completionHandler(error)
                 return
             }
-            guard let self else {
-                completionHandler(nil)
-                return
-            }
-            self.startXrayCore(configPath: configPath)
             completionHandler(nil)
         }
     }
@@ -64,51 +71,110 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
-        let payload = [
-            "xrayRunning": xrayStarted,
+        var liveRunning = xrayStarted
+        if let resp = invokeLibXray(method: "getXrayState"),
+           let data = resp["data"] as? [String: Any],
+           let r = data["running"] as? Bool {
+            liveRunning = r
+        }
+        let payload: [String: Any] = [
+            "xrayRunning": liveRunning,
+            "xrayVersion": xrayVersionString,
+            "lastError": lastXrayError,
             "socksPort": SharedConstants.defaultSocksPort,
             "httpPort": SharedConstants.defaultHttpPort,
-        ] as [String: Any]
+        ]
         completionHandler?(try? JSONSerialization.data(withJSONObject: payload))
     }
 
-    private func resolveConfigFilePath(inlineJSON: String?) -> String {
-        if let sharedURL = SharedConstants.sharedConfigURL(),
-           FileManager.default.fileExists(atPath: sharedURL.path) {
-            return sharedURL.path
-        }
-        let fallback = FileManager.default.temporaryDirectory.appendingPathComponent(SharedConstants.configFileName)
+    private func resolveConfigJSON(inlineJSON: String?) -> String {
         if let raw = inlineJSON, !raw.isEmpty {
-            try? raw.write(to: fallback, atomically: true, encoding: .utf8)
+            return raw
         }
-        return fallback.path
+        if let sharedURL = SharedConstants.sharedConfigURL(),
+           let disk = try? String(contentsOf: sharedURL, encoding: .utf8),
+           !disk.isEmpty {
+            return disk
+        }
+        return ""
     }
 
-    private func startXrayCore(configPath: String) {
+    private func startXrayCore(xrayJSON: String) -> Error? {
         #if canImport(LibXray)
-        // Enforce 30 MB Go GC cap to stay safely below iOS's 50 MB PacketTunnel jetsam ceiling
-        let reqObj: [String: Any] = [
-            "datDir": FileManager.default.temporaryDirectory.path,
-            "configPath": configPath,
-            "maxMemory": 30 * 1024 * 1024,
-        ]
-        if let jsonData = try? JSONSerialization.data(withJSONObject: reqObj) {
-            let b64 = jsonData.base64EncodedString()
-            _ = LibXrayRunXray(b64)
-            xrayStarted = true
+        guard !xrayJSON.isEmpty else {
+            lastXrayError = "Thiếu cấu hình Xray JSON"
+            return NSError(domain: "TranHoaDev.PacketTunnel", code: 1001,
+                           userInfo: [NSLocalizedDescriptionKey: lastXrayError])
         }
-        #else
-        // Built without bundled LibXray.xcframework (UI/Extension shell mode — attach LibXray.xcframework in GitHub Actions)
+        if let verResp = invokeLibXray(method: "xrayVersion"),
+           let data = verResp["data"] as? [String: Any],
+           let ver = data["version"] as? String {
+            xrayVersionString = ver
+        }
+        // Stop any stale managed instance cleanly before starting fresh
+        _ = invokeLibXray(method: "stopXray")
+
+        guard let resp = invokeLibXray(method: "runXray", payload: ["xrayJson": xrayJSON]) else {
+            lastXrayError = "LibXray CGoInvoke không phản hồi"
+            return NSError(domain: "TranHoaDev.PacketTunnel", code: 1002,
+                           userInfo: [NSLocalizedDescriptionKey: lastXrayError])
+        }
+        let ok = (resp["success"] as? Bool) ?? false
+        if ok {
+            xrayStarted = true
+            lastXrayError = ""
+            return nil
+        }
+        let errText = (resp["error"] as? String) ?? "Lỗi khởi động lõi Xray"
+        lastXrayError = errText
         xrayStarted = false
+        return NSError(domain: "TranHoaDev.PacketTunnel", code: 1003,
+                       userInfo: [NSLocalizedDescriptionKey: errText])
+        #else
+        lastXrayError = "Chưa gắn LibXray.xcframework"
+        xrayStarted = false
+        return NSError(domain: "TranHoaDev.PacketTunnel", code: 1004,
+                       userInfo: [NSLocalizedDescriptionKey: lastXrayError])
         #endif
     }
 
     private func stopXrayCore() {
         #if canImport(LibXray)
-        if xrayStarted {
-            _ = LibXrayStopXray()
-        }
+        _ = invokeLibXray(method: "stopXray")
         #endif
         xrayStarted = false
+    }
+
+    /// Invokes XTLS/libXray API v3 (`CGoInvoke`) and frees every non-null response buffer with `CGoFree`.
+    private func invokeLibXray(method: String, payload: [String: Any]? = nil) -> [String: Any]? {
+        #if canImport(LibXray)
+        var req: [String: Any] = [
+            "apiVersion": 3,
+            "method": method,
+        ]
+        if let payload = payload {
+            req["payload"] = payload
+        }
+        guard let reqData = try? JSONSerialization.data(withJSONObject: req),
+              let reqStr = String(data: reqData, encoding: .utf8) else {
+            return nil
+        }
+        var parsed: [String: Any]? = nil
+        reqStr.withCString { cstr in
+            guard let mutInput = strdup(cstr) else { return }
+            defer { free(mutInput) }
+            if let respPtr = CGoInvoke(mutInput) {
+                defer { CGoFree(respPtr) }
+                let respStr = String(cString: respPtr)
+                if let respData = respStr.data(using: .utf8),
+                   let obj = try? JSONSerialization.jsonObject(with: respData) as? [String: Any] {
+                    parsed = obj
+                }
+            }
+        }
+        return parsed
+        #else
+        return nil
+        #endif
     }
 }

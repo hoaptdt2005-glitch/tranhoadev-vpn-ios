@@ -85,11 +85,11 @@ public enum XrayConfigBuilder {
         }
         outbound["streamSettings"] = stream
 
-        // 2. Routing rules: Anti-Breakage Whitelist -> AdBlock Pro -> Private Direct -> Proxy
+        // 2. Routing rules: Anti-Breakage Whitelist -> AdBlock Pro -> Literal Private CIDRs (zero external .dat needed!) -> Proxy
         var rules: [[String: Any]] = [
             [
                 "type": "field",
-                "ip": ["geoip:private", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+                "ip": ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"],
                 "outboundTag": "direct",
             ]
         ]

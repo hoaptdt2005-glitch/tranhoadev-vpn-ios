@@ -122,6 +122,12 @@ public final class VPNManager: ObservableObject {
             UIApplication.shared.open(srURL)
             return "Đã chuyển máy chủ sang Shadowrocket"
         }
+        if let enc = uri.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+           let stURL = URL(string: "streisand://import/\(enc)"),
+           UIApplication.shared.canOpenURL(stURL) {
+            UIApplication.shared.open(stURL)
+            return "Đã chuyển máy chủ sang Streisand"
+        }
         return "Đã sao chép URI máy chủ vào Clipboard — dán trực tiếp vào Shadowrocket / Streisand / Karing."
     }
 
