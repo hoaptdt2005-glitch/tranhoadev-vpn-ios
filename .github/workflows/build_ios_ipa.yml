@@ -1,0 +1,73 @@
+name: Build TranHoaDev VPN iOS (.ipa)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 16
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_16*.app /Applications/Xcode.app 2>/dev/null | head -n 1)
+          echo "Using Xcode: $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project with XcodeGen
+        run: xcodegen generate
+
+      - name: Build Unsigned Release .app & Package .ipa
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project TranHoaDevVPN.xcodeproj \
+            -scheme TranHoaDevVPN \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            clean build
+
+          APP_PATH="build/Build/Products/Release-iphoneos/TranHoaDevVPN.app"
+          test -d "$APP_PATH"
+          mkdir -p dist/Payload
+          cp -R "$APP_PATH" dist/Payload/
+          cd dist
+          zip -qry TranHoaDevVPN_iOS_1.15.24.ipa Payload
+          ls -lh TranHoaDevVPN_iOS_1.15.24.ipa
+          shasum -a 256 TranHoaDevVPN_iOS_1.15.24.ipa
+
+      - name: Upload TranHoaDevVPN_iOS_1.15.24.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TranHoaDevVPN_iOS_1.15.24_IPA
+          path: dist/TranHoaDevVPN_iOS_1.15.24.ipa
+          retention-days: 30
+
+      - name: Publish Direct Download Release (v1.15.24-ios)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.15.24-ios
+          name: TranHoaDev VPN iOS 1.15.24 (.ipa)
+          body: |
+            Unsigned Release `.ipa` built cleanly on macOS-15 / Xcode 16.
+            - Cài trực tiếp qua **TrollStore** (chạy full VPN không giới hạn) hoặc **Sideloadly / AltStore / SideStore / ESign / Scarlet**.
+          files: dist/TranHoaDevVPN_iOS_1.15.24.ipa
+          make_latest: true
