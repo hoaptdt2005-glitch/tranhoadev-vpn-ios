@@ -69,7 +69,8 @@ public final class AppState: ObservableObject {
     @Published public var dnsRaceResults: [DnsRaceEntry] = []
     @Published public var recommendedMtu: Int = 1420
 
-    // Sheet presentation
+    // Navigation & sheet presentation
+    @Published public var selectedTab: Int = 0
     @Published public var showThemeStudio: Bool = false
     @Published public var showAdBlockStudio: Bool = false
     @Published public var toastBanner: String?
@@ -117,7 +118,7 @@ public final class AppState: ObservableObject {
     }
 
     public func showToast(_ msg: String) {
-        withAnimation(.easeInOut(duration: 0.2)) { toastBanner = msg }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) { toastBanner = msg }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
             if self?.toastBanner == msg {
                 withAnimation(.easeInOut(duration: 0.25)) { self?.toastBanner = nil }
@@ -125,7 +126,24 @@ public final class AppState: ObservableObject {
         }
     }
 
+    public func hapticLight() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    public func hapticMedium() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    public func hapticSuccess() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    public func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     public func applyTheme(_ theme: GitHubTheme) {
+        hapticLight()
         activeThemeID = theme.id
         showToast("Đã áp dụng \(theme.name)")
     }
@@ -216,7 +234,11 @@ public final class AppState: ObservableObject {
     }
 
     public func runKalmanAutoBestScan(autoSelectBest: Bool = true) async {
-        guard !servers.isEmpty, !isScanningServers else { return }
+        guard !isScanningServers else { return }
+        guard !servers.isEmpty else {
+            showToast("Chưa có máy chủ để quét — hãy nhập ở tab Máy chủ")
+            return
+        }
         isScanningServers = true
         autoBestSummary = "Đang quét đa mẫu + Kalman Filter (\(servers.count) máy chủ)…"
         var updated = servers
