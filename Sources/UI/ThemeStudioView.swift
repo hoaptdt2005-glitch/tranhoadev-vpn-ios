@@ -15,103 +15,101 @@ public struct ThemeStudioView: View {
 
     public var body: some View {
         let t = state.currentTheme
-        NavigationView {
-            ZStack {
-                t.bg.ignoresSafeArea()
-                VStack(spacing: 10) {
-                    // Header
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Theme GitHub")
-                                .font(.title3.bold())
-                                .foregroundColor(t.text)
-                            Text("\(t.name) · \(t.repoSlug)")
-                                .font(.caption)
-                                .foregroundColor(t.textSec)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        Button { dismiss() } label: {
-                            Image(systemName: "xmark")
-                                .font(.footnote.bold())
-                                .foregroundColor(t.textSec)
-                                .frame(width: 32, height: 32)
-                                .background(t.surface)
-                                .clipShape(Circle())
-                        }
-                    }
-
-                    // 4-Way Live Backdrop Switcher Card
-                    VStack(spacing: 9) {
-                        HStack(spacing: 10) {
-                            Text(state.backdropMode.badge)
-                                .font(.caption2.bold())
-                                .foregroundColor(t.accent)
-                                .frame(width: 34, height: 34)
-                                .background(t.accent.opacity(0.16))
-                                .overlay(Circle().stroke(t.accent, lineWidth: 1.5))
-                                .clipShape(Circle())
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(t.name)
-                                    .font(.subheadline.bold())
-                                    .foregroundColor(t.text)
-                                    .lineLimit(1)
-                                Text(state.mediaStatusText)
-                                    .font(.caption2)
-                                    .foregroundColor(t.textSec)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                        }
-
-                        HStack(spacing: 4) {
-                            ForEach(BackdropMode.allCases) { m in
-                                let active = state.backdropMode == m
-                                Button(m.label) { state.backdropMode = m }
-                                    .font(.caption.bold())
-                                    .foregroundColor(active ? t.onAccent : t.textSec)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 7)
-                                    .background(active ? t.accent : Color.clear)
-                                    .clipShape(Capsule())
-                            }
-                        }
-                        .padding(3)
+        VStack(spacing: 10) {
+            // Header
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Theme GitHub")
+                        .font(.title3.bold())
+                        .foregroundColor(t.text)
+                    Text("\(t.name) · \(t.repoSlug)")
+                        .font(.caption)
+                        .foregroundColor(t.textSec)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.footnote.bold())
+                        .foregroundColor(t.textSec)
+                        .frame(width: 32, height: 32)
                         .background(t.surface)
-                        .clipShape(Capsule())
-                    }
-                    .padding(11)
-                    .background(t.card)
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(t.border, lineWidth: 1))
-                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                        .clipShape(Circle())
+                }
+            }
 
-                    // 3-Way Studio Tab Switcher
-                    HStack(spacing: 4) {
-                        tabPill("Kho Theme (\(state.allThemes.count))", idx: 0, t: t)
-                        tabPill("Tải GitHub", idx: 1, t: t)
-                        tabPill("Tinh chỉnh", idx: 2, t: t)
+            // 4-Way Live Backdrop Switcher Card
+            VStack(spacing: 9) {
+                HStack(spacing: 10) {
+                    Text(state.backdropMode.badge)
+                        .font(.caption2.bold())
+                        .foregroundColor(t.accent)
+                        .frame(width: 34, height: 34)
+                        .background(t.accent.opacity(0.16))
+                        .overlay(Circle().stroke(t.accent, lineWidth: 1.5))
+                        .clipShape(Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t.name)
+                            .font(.subheadline.bold())
+                            .foregroundColor(t.text)
+                            .lineLimit(1)
+                        Text(state.mediaStatusText)
+                            .font(.caption2)
+                            .foregroundColor(t.textSec)
+                            .lineLimit(1)
                     }
-                    .padding(4)
-                    .background(t.card)
-                    .overlay(Capsule().stroke(t.border, lineWidth: 1))
-                    .clipShape(Capsule())
+                    Spacer(minLength: 4)
+                }
 
-                    // Tab Body
-                    ScrollView(showsIndicators: false) {
-                        if selectedTab == 0 {
-                            galleryBody(t: t)
-                        } else if selectedTab == 1 {
-                            importBody(t: t)
-                        } else {
-                            tuneBody(t: t)
-                        }
+                HStack(spacing: 4) {
+                    ForEach(BackdropMode.allCases) { m in
+                        let active = state.backdropMode == m
+                        Button(m.label) { state.backdropMode = m }
+                            .font(.caption.bold())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                            .foregroundColor(active ? t.onAccent : t.textSec)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(active ? t.accent : Color.clear)
+                            .clipShape(Capsule())
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 10)
+                .padding(3)
+                .background(t.surface)
+                .clipShape(Capsule())
             }
-            .navigationBarHidden(true)
+            .padding(11)
+            .background(t.card)
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(t.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+            // 3-Way Studio Tab Switcher
+            HStack(spacing: 4) {
+                tabPill("Kho Theme (\(state.allThemes.count))", idx: 0, t: t)
+                tabPill("Tải GitHub", idx: 1, t: t)
+                tabPill("Tinh chỉnh", idx: 2, t: t)
+            }
+            .padding(4)
+            .background(t.card)
+            .overlay(Capsule().stroke(t.border, lineWidth: 1))
+            .clipShape(Capsule())
+
+            // Tab Body
+            ScrollView(showsIndicators: false) {
+                if selectedTab == 0 {
+                    galleryBody(t: t)
+                } else if selectedTab == 1 {
+                    importBody(t: t)
+                } else {
+                    tuneBody(t: t)
+                }
+            }
         }
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(t.bg.ignoresSafeArea())
     }
 
     private func tabPill(_ label: String, idx: Int, t: GitHubTheme) -> some View {
@@ -153,6 +151,7 @@ public struct ThemeStudioView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ZStack(alignment: .topTrailing) {
                         ThemeThumbnailView(imageUrl: item.imageUrl, fallbackBg: item.bg)
+                            .frame(maxWidth: .infinity)
                             .frame(height: 82)
                             .clipped()
                             .overlay(

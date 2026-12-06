@@ -127,6 +127,9 @@ public struct VideoBackdropView: UIViewRepresentable {
 
     public func makeUIView(context: Context) -> PlayerContainerView {
         let v = PlayerContainerView()
+        v.clipsToBounds = true
+        v.backgroundColor = .clear
+        v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         v.configure(url: fileURL, fitMode: fitMode, rate: speedRate, muted: muted, showcaseClear: showcaseClear)
         return v
     }
@@ -173,7 +176,12 @@ public struct AnimatedGIFBackdropView: UIViewRepresentable {
     public func makeUIView(context: Context) -> UIImageView {
         let iv = UIImageView()
         iv.clipsToBounds = true
+        iv.backgroundColor = .clear
         iv.contentMode = (fitMode == .original) ? .scaleAspectFit : .scaleAspectFill
+        iv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        iv.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        iv.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        iv.setContentHuggingPriority(.defaultLow, for: .vertical)
         loadGIF(into: iv)
         return iv
     }
@@ -222,22 +230,27 @@ public struct ThemeThumbnailView: View {
     @State private var image: UIImage?
 
     public var body: some View {
-        ZStack {
-            fallbackBg
-            if let img = image {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-                    .transition(.opacity)
-            }
-        }
-        .task(id: imageUrl) {
-            if let loaded = await MediaCacheManager.shared.loadImage(urlStr: imageUrl, maxPixelSize: 320) {
-                withAnimation(.easeIn(duration: 0.18)) {
-                    image = loaded
+        fallbackBg
+            .overlay(
+                GeometryReader { geo in
+                    if let img = image {
+                        Image(uiImage: img)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+                            .transition(.opacity)
+                    }
+                }
+            )
+            .clipped()
+            .task(id: imageUrl) {
+                if let loaded = await MediaCacheManager.shared.loadImage(urlStr: imageUrl, maxPixelSize: 320) {
+                    withAnimation(.easeIn(duration: 0.18)) {
+                        image = loaded
+                    }
                 }
             }
-        }
     }
 }
 

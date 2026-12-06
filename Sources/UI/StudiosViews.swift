@@ -270,26 +270,57 @@ public struct GameBoostView: View {
 
 public struct AdBlockView: View {
     @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    public var isModalSheet: Bool = false
     @State private var probeHost: String = "ads.tiktok.com"
     @State private var probeResult: AdBlockEngine.EvalResult?
     @State private var syncing: Bool = false
 
-    public init() {}
+    public init(isModalSheet: Bool = false) {
+        self.isModalSheet = isModalSheet
+    }
 
     public var body: some View {
         let t = state.currentTheme
         let glass = state.glassOpacity.opacity
         let eng = state.adBlock
 
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Lá chắn Chặn Quảng Cáo Pro", isOn: Binding(
-                        get: { eng.masterEnabled },
-                        set: { eng.masterEnabled = $0; eng.rebuildIndex() }
-                    ))
-                    .font(.subheadline.bold())
-                    .foregroundColor(t.text)
+        VStack(spacing: 0) {
+            if isModalSheet {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Chặn Quảng Cáo Pro")
+                            .font(.title3.bold())
+                            .foregroundColor(t.text)
+                        Text("Bloom 65K-bit + Prefix Trie + Markov DGA")
+                            .font(.caption2)
+                            .foregroundColor(t.textSec)
+                    }
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.footnote.bold())
+                            .foregroundColor(t.textSec)
+                            .frame(width: 32, height: 32)
+                            .background(t.surface)
+                            .clipShape(Circle())
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 6)
+            }
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle("Lá chắn Chặn Quảng Cáo Pro", isOn: Binding(
+                            get: { eng.masterEnabled },
+                            set: { eng.masterEnabled = $0; eng.rebuildIndex() }
+                        ))
+                        .tint(t.accent)
+                        .font(.subheadline.bold())
+                        .foregroundColor(t.text)
                     Text("Bloom 65K-bit O(1) + Reversed-Label Trie + Markov DGA + Xray Ruleset · \(eng.compiledCount) mẫu")
                         .font(.caption2)
                         .foregroundColor(t.accent)
@@ -365,12 +396,16 @@ public struct AdBlockView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(t.border, lineWidth: 1))
                 .clipShape(RoundedRectangle(cornerRadius: 16))
             }
-            .padding(16)
+                .padding(16)
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(isModalSheet ? t.bg.ignoresSafeArea() : Color.clear.ignoresSafeArea())
     }
 
     private func layerSwitch(_ title: String, binding: Binding<Bool>, t: GitHubTheme) -> some View {
         Toggle(title, isOn: binding)
+            .tint(t.accent)
             .font(.caption.bold())
             .foregroundColor(t.text)
     }

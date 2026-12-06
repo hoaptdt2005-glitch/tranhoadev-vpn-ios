@@ -8,11 +8,11 @@ public struct HomeView: View {
         let glass = state.glassOpacity.opacity
         let rad = state.buttonShape.radius
 
-        VStack(spacing: 12) {
+        VStack(spacing: 11) {
             // Top Brand Header
             HStack(spacing: 10) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 11)
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .fill(t.accent.opacity(0.22))
                         .frame(width: 38, height: 38)
                     Image(systemName: "bolt.shield.fill")
@@ -23,11 +23,13 @@ public struct HomeView: View {
                     Text("TRANHOADEV")
                         .font(.headline.bold())
                         .foregroundColor(t.text)
+                        .lineLimit(1)
                     Text("Bảo vệ kết nối · © TranHoaDev iOS")
                         .font(.caption2)
                         .foregroundColor(t.textSec)
+                        .lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 4)
                 Button {
                     state.showThemeStudio = true
                 } label: {
@@ -147,6 +149,7 @@ public struct HomeView: View {
             .padding(.bottom, 6)
         }
         .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.clear)
     }
 
@@ -154,6 +157,8 @@ public struct HomeView: View {
         Button(action: action) {
             Text(title)
                 .font(.caption2.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
                 .foregroundColor(color)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
@@ -172,9 +177,13 @@ public struct HomeView: View {
             VStack(spacing: 2) {
                 Text(mode.title)
                     .font(.subheadline.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 if !state.compactModeButtons {
                     Text(mode.subtitle)
                         .font(.caption2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.80)
                         .opacity(0.85)
                 }
             }
