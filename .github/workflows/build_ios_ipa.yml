@@ -26,14 +26,13 @@ jobs:
           brew install ldid || true
 
       - name: Fetch Official XTLS/libXray Apple CGO XCFramework
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p Frameworks
-          LATEST_URL=$(curl -fsSL https://api.github.com/repos/XTLS/libXray/releases/latest \
-            | python3 -c "import sys,json; assets=json.load(sys.stdin).get('assets',[]); print(next((a['browser_download_url'] for a in assets if 'apple-cgo' in a['name'].lower() or 'apple' in a['name'].lower()), ''))")
-          test -n "$LATEST_URL"
-          echo "Downloading XTLS/libXray: $LATEST_URL"
-          curl -fL "$LATEST_URL" -o libxray-apple-cgo.zip
+          echo "Downloading XTLS/libXray latest libxray-apple-cgo.zip..."
+          curl -fL --retry 3 "https://github.com/XTLS/libXray/releases/latest/download/libxray-apple-cgo.zip" -o libxray-apple-cgo.zip
           unzip -q -o libxray-apple-cgo.zip -d Frameworks_tmp
           FOUND=$(find Frameworks_tmp -maxdepth 3 -name "LibXray.xcframework" -type d | head -n 1)
           test -d "$FOUND"
